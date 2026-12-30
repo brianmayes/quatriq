@@ -75,7 +75,7 @@ struct SettingsSheet: View {
     var body: some View {
         NavigationStack {
             Group { if advanced { AdvancedSettings() } else { simple } }
-            .safeAreaInset(edge: .top, spacing: 0) {
+            .safeAreaBar(edge: .top, spacing: 0) {
                 Picker("Settings", selection: $advanced) { Text("Simple").tag(false); Text("Advanced").tag(true) }
                     .pickerStyle(.segmented).controlSize(.large).padding(.horizontal, 20).padding(.bottom, 10)
             }

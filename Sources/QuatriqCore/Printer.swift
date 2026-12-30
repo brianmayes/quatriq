@@ -239,8 +239,8 @@ public actor Printer {
     /// `up`: it was there already, so nothing moved and nothing was checked.
     public enum PlateLook: Sendable, Equatable { case clear, found, up }
     /// The part of every U1 print start that looks for leftovers, on its own. The U1 homes the toolhead into the front corner,
-    /// then brings the plate up slowly, feeling for anything in the way, with its camera checking at each stop. The plate ends
-    /// up close to the camera. No height is sent from here, so nothing tall gets pushed into the toolhead.
+    /// then brings the plate up slowly until it touches the nozzle, with its camera checking every 50 mm, and backs off 10 mm.
+    /// No height is sent from here. Something tall on the plate could still reach the toolhead between checks.
     static let raise = "SET_LED LED=cavity_led WHITE=1\nG28 X Y\nT0\nG90\nDEFECT_DETECTION_DETECT_BED"
     public func raisePlate() async throws -> PlateLook {
         if isDemo { try await Task.sleep(for: .seconds(3)); return .clear }
@@ -250,18 +250,31 @@ public actor Printer {
         let d = try await call(URLRequest(url: URL(string: base.absoluteString + "/printer/objects/query?defect_detection")!))
         let j = (((try? JSONSerialization.jsonObject(with: d) as? [String: Any])?["result"] as? [String: Any])?["status"] as? [String: Any])?["defect_detection"] as? [String: Any]
         guard j?["main_enable"] as? Bool == true, (j?["clean_bed"] as? [String: Any])?["enable"] as? Bool == true else { throw PrinterError.plateCheckOff }
-        // It ends 70 to 80 mm below the nozzle. After a print it's at 200 or lower.
-        let up = 40.0..<150.0
-        if let z = await height(), up.contains(z) { return .up }
+        let was = try await spot()
+        if was.isUp { return .up }
         do { try await gcode(Self.raise, wait: 240) } catch PrinterError.refused(let why) where why.localizedCaseInsensitiveContains("dirty bed") { return .found }
         // The U1 skips the check without a word after a print was stopped, until the next one starts. Then the plate never came up.
-        guard let z = await height(), up.contains(z) else { throw PrinterError.plateStayed }
+        guard try await spot().cameUp(from: was) else { throw PrinterError.plateStayed }
         return .clear
     }
-    private func height() async -> Double? {
-        guard let d = try? await call(URLRequest(url: URL(string: base.absoluteString + "/printer/objects/query?toolhead=position")!)) else { return nil }
-        let t = (((try? JSONSerialization.jsonObject(with: d) as? [String: Any])?["result"] as? [String: Any])?["status"] as? [String: Any])?["toolhead"] as? [String: Any]
-        return (t?["position"] as? [NSNumber]).flatMap { $0.count > 2 ? $0[2].doubleValue : nil }
+
+    /// What the U1 knows about its plate. The check touches the plate to the nozzle once, backs it off 10 mm and forgets how
+    /// high it is, so the height it reports afterward only means something next to where it touched.
+    struct PlateSpot: Equatable {
+        var z: Double, touched: Double, knowsHeight: Bool
+        var isUp: Bool { !knowsHeight && (3...15).contains(z - touched) }
+        func cameUp(from was: PlateSpot) -> Bool { !knowsHeight && (was.knowsHeight || abs(z - was.z) > 0.01 || touched != was.touched) }
+        init(z: Double, touched: Double, knowsHeight: Bool) { self.z = z; self.touched = touched; self.knowsHeight = knowsHeight }
+        init?(_ d: Data) {
+            guard let s = ((try? JSONSerialization.jsonObject(with: d) as? [String: Any])?["result"] as? [String: Any])?["status"] as? [String: Any],
+                  let t = s["toolhead"] as? [String: Any], let p = t["position"] as? [NSNumber], p.count > 2, let h = t["homed_axes"] as? String else { return nil }
+            self.init(z: p[2].doubleValue, touched: ((s["probe"] as? [String: Any])?["last_z_result"] as? NSNumber)?.doubleValue ?? 0, knowsHeight: h.contains("z"))
+        }
+    }
+    private func spot() async throws -> PlateSpot {
+        let d = try await call(URLRequest(url: URL(string: base.absoluteString + "/printer/objects/query?toolhead=position,homed_axes&probe=last_z_result")!))
+        guard let s = PlateSpot(d) else { throw PrinterError.oddAnswer }
+        return s
     }
 
     public enum Action: String, Sendable { case pause, resume, cancel }

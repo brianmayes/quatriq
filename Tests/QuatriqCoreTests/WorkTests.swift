@@ -90,3 +90,20 @@ private func same(_ a: Model, _ b: Model) -> Bool {
         let p = Printer(); #expect(p.isDemo); #expect(try await p.isU1()); #expect(try await p.identity().serial == nil)
     }
 }
+
+@Suite struct PlateHeight {
+    typealias Spot = Printer.PlateSpot
+    private let printed = Spot(z: 200, touched: 0.1, knowsHeight: true)
+    /// What a real U1 said after its first Raise the Plate, Dec 30 2026.
+    @Test func realU1() throws {
+        let s = try #require(Spot(Data(#"{"result":{"status":{"probe":{"last_z_result":69.345},"toolhead":{"homed_axes":"xy","position":[5.11,5.03,79.3425,84667.2]}}}}"#.utf8)))
+        #expect(s.isUp && s.cameUp(from: printed) && s.z > 79)
+    }
+    @Test func startingHalfwayUpStillCounts() { #expect(Spot(z: 184.5, touched: 174.5, knowsHeight: false).cameUp(from: printed)) }
+    @Test func skippedDoesNot() {
+        #expect(!printed.cameUp(from: printed) && !printed.isUp)
+        let low = Spot(z: 100, touched: 0.1, knowsHeight: false); #expect(!low.cameUp(from: low) && !low.isUp)
+        #expect(!Spot(z: 100, touched: 0.1, knowsHeight: true).isUp)   // jogged there by hand: not up at the camera
+    }
+    @Test func noAnswerIsNotUp() { #expect(Spot(Data("{}".utf8)) == nil) }
+}

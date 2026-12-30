@@ -85,7 +85,7 @@ struct BeforePrintScreen: View {
     @State private var raising = false
     private var plateNote: String {
         switch app.plate {
-        case .unknown: "Up to the camera, so you can see it. Takes about a minute."
+        case .unknown: "Up to the camera, so you can see it. Takes a minute or two."
         case .coming: "Keep hands out of the printer."
         case .clear: "The U1 didn't spot anything. Have a look yourself."
         case .up: "It was up already. Have a look."
@@ -134,7 +134,7 @@ struct BeforePrintScreen: View {
             }
             .navigationTitle(g.name).navigationSubtitle(g.seconds.map(Say.time) ?? "").navigationBarTitleDisplayMode(.inline)
             .confirmationDialog("Raise the plate now?", isPresented: $raising, titleVisibility: .visible) { Button("Raise It") { Task { await app.raisePlate() } } } message: {
-                Text("The toolhead and the plate will move, the same way they do before every print. Make sure nobody's hands are in there.")
+                Text("The toolhead and the plate will move. The plate taps the nozzle once, gently, and backs off. Keep hands out, and don't do this with a tall print still on the plate.")
             }
             .onDisappear { app.forgetPlate() }
         }

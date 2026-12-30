@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-only
 """fake-u1.py [port]: a stand-in U1 on this Mac only, for trying Print, Pause and Stop without a printer. It answers with
-a real U1's saved status, keeps what the app sends, and prints a line for each request. FAIL=upload|start|busy|dirty|nocheck|skip makes it say no."""
+a real U1's saved status, keeps what the app sends, and prints a line for each request. FAIL=upload|start|busy|dirty|nocheck|skip makes it say no, and FAIL=high starts with the plate already halfway up."""
 import copy, email, email.policy, hashlib, json, os, sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATE = json.load(open(HERE + '/../Tests/QuatriqCoreTests/Fixtures/u1-status.json')); S = STATE['result']['status']
 S['print_stats'].update(state='standby', filename='', print_duration=0, message=''); FAIL = os.environ.get('FAIL', '')
-S.setdefault('toolhead', {})['position'] = [5, 5, 200, 0]; S['defect_detection'] = {'main_enable': FAIL != 'nocheck', 'clean_bed': {'enable': True}}
+S.setdefault('toolhead', {})['position'] = [5, 5, 200, 0]; S['toolhead']['homed_axes'] = 'xyz'; S['probe'] = {'last_z_result': 0.1}; S['defect_detection'] = {'main_enable': FAIL != 'nocheck', 'clean_bed': {'enable': True}}
 if FAIL == 'busy': S['print_stats'].update(state='printing', filename='other.gcode')
 files = {}
 class H(BaseHTTPRequestHandler):
@@ -40,7 +40,7 @@ class H(BaseHTTPRequestHandler):
         elif u.path == '/printer/print/resume': ps['state'] = 'printing'
         elif u.path == '/printer/print/cancel': ps['state'] = 'cancelled'
         elif u.path == '/printer/gcode/script' and 'DETECT_BED' in q.get('script', '') and FAIL == 'skip': pass
-        elif u.path == '/printer/gcode/script' and 'DETECT_BED' in q.get('script', '') and FAIL != 'dirty': S['toolhead']['position'] = [5, 5, 74.3, 0]
+        elif u.path == '/printer/gcode/script' and 'DETECT_BED' in q.get('script', '') and FAIL != 'dirty': z = 174.5 if FAIL == 'high' else 69.3; S['toolhead'].update(position=[5, 5, z + 10, 0], homed_axes='xy'); S['probe']['last_z_result'] = z
         elif u.path == '/printer/gcode/script' and 'DETECT_BED' in q.get('script', ''): return self.say(400, {'error': {'message': '{"coded": "0002-0532-0000-0001", "msg": "detected dirty bed", "action": "pause"}'}})
         self.say(200, {'result': 'ok'})
 print('fake U1 ready', flush=True)

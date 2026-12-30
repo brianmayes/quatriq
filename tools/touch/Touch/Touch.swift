@@ -128,7 +128,7 @@ final class Touch: XCTestCase {
         app.buttons["Outer wall"].firstMatch.tap(); sleep(1); shot("D changed")
         app.navigationBars["Quality"].buttons.firstMatch.tap(); sleep(1); shot("E back")
         let find = app.textFields["Find a print setting"]; find.tap(); find.typeText("seam\n"); sleep(1); shot("F search")
-        app.buttons["Clear"].tap(); sleep(1); app.swipeUp(); sleep(1)
+        app.buttons["Clear"].tap(); sleep(1); app.swipeUp(); sleep(1); shot("F scrolled")
         app.buttons.matching(NSPredicate(format: "label CONTAINS 'Black PETG'")).firstMatch.tap(); sleep(2); shot("G filament")
         app.buttons["Filament"].firstMatch.tap(); sleep(1); app.swipeUp(); sleep(1); shot("H temperatures")
     }

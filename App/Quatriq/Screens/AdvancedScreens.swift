@@ -121,7 +121,7 @@ private struct PageLinks: View {
     var body: some View {
         let changed = pages.flatMap(\.all).filter { target.isChanged($0) }
         if !changed.isEmpty {
-            Section { NavigationLink { SettingsList(title: "Changed", groups: pages.picked { target.isChanged($0) }, target: target) } label: { HStack { Text("Changed from Orca's"); Spacer(); Text("\(changed.count)").foregroundStyle(.secondary).monospacedDigit() } } }
+            Section { NavigationLink { SettingsList(title: "Changed", groups: pages.picked { target.isChanged($0) }, target: target) } label: { HStack { Text("Changed from Snapmaker's"); Spacer(); Text("\(changed.count)").foregroundStyle(.secondary).monospacedDigit() } } }
         }
         Section {
             if pages.isEmpty { HStack(spacing: 14) { ProgressView(); Text("Reading Orca's settings") } }

@@ -4,10 +4,12 @@ import QuatriqCore
 
 extension RGB {
     var color: Color { Color(.sRGB, red: Double(r) / 255, green: Double(g) / 255, blue: Double(b) / 255) }
-    /// The color for the 3D view. White comes down a step, or the lights wash out its shape.
+    /// The color for the 3D view. White comes down a step, or the lights wash out its shape. Black
+    /// comes up one, or there's no shape to see.
     var lit: UIColor {
         let k = 1 - 0.12 * min(1, max(0, (luminance - 0.6) / 0.4))
-        return UIColor(red: CGFloat(r) / 255 * k, green: CGFloat(g) / 255 * k, blue: CGFloat(b) / 255 * k, alpha: 1)
+        let up = max(0, 0.18 - CGFloat(max(r, g, b)) / 255)
+        return UIColor(red: CGFloat(r) / 255 * k + up, green: CGFloat(g) / 255 * k + up, blue: CGFloat(b) / 255 * k + up, alpha: 1)
     }
     var ui: UIColor { UIColor(red: CGFloat(r) / 255, green: CGFloat(g) / 255, blue: CGFloat(b) / 255, alpha: 1) }
 }

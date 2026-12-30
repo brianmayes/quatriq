@@ -21,7 +21,8 @@ Help and questions: [printroomhq.com/quatriq](https://printroomhq.com/quatriq/)
 | Printing | A real U1: small, flat PLA parts, up to two colors |
 | Status, spools, camera | A real U1 |
 | Away from home, through Tailscale | A real U1 through a Raspberry Pi. The PC command hasn't been tried |
-| Pause, resume, stop, Raise the Plate | Only against `tools/fake-u1.py`, a pretend U1 |
+| Raise the Plate | A real U1, once, after a finished print |
+| Pause, resume, stop | Only against `tools/fake-u1.py`, a pretend U1 |
 
 ## Not done or not tried
 
