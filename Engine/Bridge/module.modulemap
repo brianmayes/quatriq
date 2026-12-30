@@ -1,0 +1,4 @@
+framework module QuatriqEngine {
+    umbrella header "quatriq_engine.h"
+    export *
+}

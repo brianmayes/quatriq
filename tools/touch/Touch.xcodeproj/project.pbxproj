@@ -1,0 +1,15 @@
+// !$*UTF8*$!
+{ archiveVersion = 1; classes = {}; objectVersion = 77; objects = {
+7F00000000000000000000A1 = {isa = PBXProject; attributes = {LastUpgradeCheck = 2700; }; buildConfigurationList = 7F00000000000000000000A2; compatibilityVersion = "Xcode 16.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base, ); mainGroup = 7F00000000000000000000A3; productRefGroup = 7F00000000000000000000A4; projectDirPath = ""; projectRoot = ""; targets = (7F00000000000000000000A5, ); };
+7F00000000000000000000A2 = {isa = XCConfigurationList; buildConfigurations = (7F00000000000000000000A6, ); defaultConfigurationName = Debug; };
+7F00000000000000000000A3 = {isa = PBXGroup; children = (7F00000000000000000000A7, 7F00000000000000000000A4, ); sourceTree = "<group>"; };
+7F00000000000000000000A4 = {isa = PBXGroup; children = (7F00000000000000000000A8, ); name = Products; sourceTree = "<group>"; };
+7F00000000000000000000A5 = {isa = PBXNativeTarget; buildConfigurationList = 7F00000000000000000000A9; buildPhases = (7F00000000000000000000AA, 7F00000000000000000000AB, ); buildRules = (); dependencies = (); fileSystemSynchronizedGroups = (7F00000000000000000000A7, ); name = Touch; productName = Touch; productReference = 7F00000000000000000000A8; productType = "com.apple.product-type.bundle.ui-testing"; };
+7F00000000000000000000A6 = {isa = XCBuildConfiguration; buildSettings = {SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 26.0; SWIFT_VERSION = 5.0; ONLY_ACTIVE_ARCH = YES; }; name = Debug; };
+7F00000000000000000000A7 = {isa = PBXFileSystemSynchronizedRootGroup; path = Touch; sourceTree = "<group>"; };
+7F00000000000000000000A8 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = Touch.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+7F00000000000000000000A9 = {isa = XCConfigurationList; buildConfigurations = (7F00000000000000000000AC, ); defaultConfigurationName = Debug; };
+7F00000000000000000000AA = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+7F00000000000000000000AB = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+7F00000000000000000000AC = {isa = XCBuildConfiguration; buildSettings = {GENERATE_INFOPLIST_FILE = YES; PRODUCT_BUNDLE_IDENTIFIER = com.brianmayes.quatriq.touch; PRODUCT_NAME = Touch; TARGETED_DEVICE_FAMILY = "1,2"; CODE_SIGNING_ALLOWED = NO; }; name = Debug; };
+}; rootObject = 7F00000000000000000000A1; }

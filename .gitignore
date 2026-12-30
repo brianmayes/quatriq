@@ -1,0 +1,18 @@
+.DS_Store
+xcuserdata/
+.build/
+.swiftpm/
+build/
+_retired/
+screenshots/
+Engine/QuatriqEngine.xcframework/
+# How this copy gets to Apple, which nobody else needs
+ship.sh
+site/
+appstore/
+WHATS_NEW.txt
+tools/local.sh
+tools/sheet.sh
+tools/bundleid.swift
+tools/tf*.swift
+tools/whatsnew.swift

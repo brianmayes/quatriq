@@ -1,0 +1,13 @@
+diff --git a/src/libslic3r/GCode/WipeTower2.cpp b/src/libslic3r/GCode/WipeTower2.cpp
+index 6d863e09..190132e2 100644
+--- a/src/libslic3r/GCode/WipeTower2.cpp
++++ b/src/libslic3r/GCode/WipeTower2.cpp
+@@ -401,7 +401,7 @@ public:
+         if (m_gcode_flavor == gcfRepRapSprinter || m_gcode_flavor == gcfRepRapFirmware)
+             m_gcode += (std::string("M572 D") + std::to_string(m_current_tool) + " S0\n");
+         else if (m_gcode_flavor == gcfKlipper)
+-            m_gcode += "SET_PRESSURE_ADVANCE ADVANCE=0\n";
++            ;   // Quatriq: the U1 keeps a calibrated pressure advance per toolhead. A 0 here would stay for the rest of the print.
+         else
+             m_gcode += "M900 K0\n";
+         return *this;
