@@ -24,7 +24,7 @@ struct PlateView: UIViewRepresentable {
     var brush: Brush?
     /// Set while things are being moved: where each one and its copies stand, which one is picked, and what a tap does.
     var moving: Moving?
-    @Environment(\.colorScheme) private var scheme
+    @Environment(\.room) private var room
 
     struct Brush {
         var painter: Painter, tool: PaintTool, radius: Float
@@ -53,7 +53,7 @@ struct PlateView: UIViewRepresentable {
     }
     func updateUIView(_ v: SCNView, context: Context) {
         let s = context.coordinator
-        s.paint(dark: scheme == .dark, in: v)
+        s.dress(room, in: v)
         switch content {
         case .empty: s.hands.use(nil); s.show(nil); v.accessibilityLabel = "Empty plate"
         case .model(let m, let c, let r):
@@ -74,8 +74,10 @@ struct PlateView: UIViewRepresentable {
     let camera = SCNNode()
     private(set) lazy var hands = Hands(self)
     private let paintNode = SCNNode(), wetNode = SCNNode()
-    private let plate = SCNNode(), modelNode = SCNNode(), wallsNode = SCNNode(), topNode = SCNNode()
-    private var modelKey = "", gcodeKey = "", shownLayer = -1, isDark: Bool?, framed = ""
+    let plate = SCNNode(), lamp = SCNNode(), glow = SCNNode(), side = SCNNode()
+    private let modelNode = SCNNode(), wallsNode = SCNNode(), topNode = SCNNode()
+    private var modelKey = "", gcodeKey = "", shownLayer = -1, framed = ""
+    var room: Room?
     /// Aims the camera at what was shown last, once the view has its real size.
     private(set) var aim: (() -> Void)?
     private var chunks: [(node: SCNNode, upTo: Int)] = []
@@ -86,13 +88,13 @@ struct PlateView: UIViewRepresentable {
         scene.rootNode.addChildNode(camera)
         for n in [plate, modelNode, wallsNode, topNode, paintNode, wetNode] { scene.rootNode.addChildNode(n) }
 
-        let sun = SCNNode(); sun.light = SCNLight(); sun.light!.type = .directional; sun.light!.intensity = 780
+        let sun = lamp; sun.light = SCNLight(); sun.light!.type = .directional; sun.light!.intensity = 780
         sun.light!.castsShadow = true; sun.light!.shadowRadius = 6; sun.light!.shadowSampleCount = 16
         sun.light!.shadowMapSize = CGSize(width: 2048, height: 2048); sun.light!.shadowColor = UIColor(white: 0, alpha: 0.32)
         sun.light!.orthographicScale = 260; sun.light!.maximumShadowDistance = 1200; sun.light!.shadowMode = .deferred
         sun.position = SCNVector3(200, 420, 180); sun.look(at: SCNVector3(135, 0, -135))
-        let fill = SCNNode(); fill.light = SCNLight(); fill.light!.type = .ambient; fill.light!.intensity = 430
-        let side = SCNNode(); side.light = SCNLight(); side.light!.type = .directional; side.light!.intensity = 220
+        let fill = glow; fill.light = SCNLight(); fill.light!.type = .ambient; fill.light!.intensity = 430
+        side.light = SCNLight(); side.light!.type = .directional; side.light!.intensity = 220
         side.position = SCNVector3(-300, 120, 200); side.look(at: SCNVector3(135, 40, -135))
         for n in [sun, fill, side] { scene.rootNode.addChildNode(n) }
 
@@ -111,13 +113,11 @@ struct PlateView: UIViewRepresentable {
         frame(center: SCNVector3(135, 40, -135), size: 200, viewport: CGSize(width: 400, height: 800), inset: 0)
     }
 
-    func paint(dark: Bool, in v: SCNView) {
-        guard dark != isDark else { return }
-        isDark = dark
-        let back = UIColor(white: dark ? 0.067 : 0.925, alpha: 1)
-        v.backgroundColor = back; scene.background.contents = back
-        plate.childNode(withName: "slab", recursively: false)!.geometry!.firstMaterial!.diffuse.contents = UIColor(white: dark ? 0.24 : 0.80, alpha: 1)
-        plate.childNode(withName: "grid", recursively: false)!.geometry!.firstMaterial!.diffuse.contents = UIColor(white: dark ? 0.36 : 0.62, alpha: 1)
+    func look(at c: SCNVector3, size: Float, viewport: CGSize) { frame(center: c, size: size, viewport: viewport, inset: 0) }
+    /// A model that won't change, for a picture.
+    func put(_ m: Model, colors: [Int: RGB]) {
+        let p = Painter(m)
+        for (f, g) in Self.solids(p.faces(0..<p.count), lift: 0) { g.firstMaterial?.diffuse.contents = (colors[f] ?? RGB(r: 185, g: 186, b: 189)).lit; modelNode.addChildNode(SCNNode(geometry: g)) }
     }
 
     /// Points the camera so the thing fills the visible part of the screen above any panel.
@@ -169,7 +169,7 @@ struct PlateView: UIViewRepresentable {
         for (i, s) in shapes.enumerated() { for (f, g) in s {
             let c = (colors[f] ?? RGB(r: 185, g: 186, b: 189)).lit
             // Everything but the picked thing fades into the plate.
-            g.firstMaterial?.diffuse.contents = moving?.picked.map { $0 == i } ?? true ? c : c.faded(toward: isDark == true ? 0.26 : 0.80)
+            g.firstMaterial?.diffuse.contents = moving?.picked.map { $0 == i } ?? true ? c : c.faded(toward: room.map { CGFloat($0.colors.plate.g) / 255 } ?? 0.80)
         } }
         let places: [[SCNMatrix4]] = if let v = moving?.mover { v.things.map { t in t.spots.indices.map { Self.stage(t.place($0)) } } }
             else { things.map { c in [SCNMatrix4Identity] + (alone ? [] : c).map { SCNMatrix4MakeTranslation($0.x, 0, -$0.y) } } }

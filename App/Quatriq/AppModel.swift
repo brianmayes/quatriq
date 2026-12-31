@@ -256,6 +256,11 @@ import simd
         guard status == nil, let f = map.toolhead.filter({ $0.value == t }).keys.min() else { return nil }
         return shownColor(f)
     }
+    /// The spool My Spools dresses up in: the one picked, or the most colorful.
+    func dress(_ picked: Int) -> RGB {
+        let c = (0..<4).map { spoolColor($0) }
+        return (c.indices.contains(picked) ? c[picked] : nil) ?? Theme.brightest(c.compactMap { $0 }) ?? RGB(r: 240, g: 113, b: 31)
+    }
     /// What to call a toolhead with no spool to show. Only the U1 can say that it's empty.
     var noSpool: String { status == nil ? "Not set" : "Empty" }
     func spoolMaterial(_ t: Int) -> String {

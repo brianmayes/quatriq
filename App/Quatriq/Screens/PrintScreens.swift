@@ -36,7 +36,7 @@ struct LayersScreen: View {
                 .onGeometryChange(for: CGFloat.self, of: \.size.height) { panel = $0 }
             }
             .navigationTitle(g.name).navigationBarTitleDisplayMode(.inline)
-            .sheet(isPresented: $needsPrinter) { PrinterSheet() }
+            .sheet(isPresented: $needsPrinter) { PrinterSheet().roomSheet() }
             .onAppear {
                 if layer == 0 { layer = Double(g.layers.count - 1) }
                 #if DEBUG
@@ -95,7 +95,7 @@ struct BeforePrintScreen: View {
     var body: some View {
         @Bindable var app = app
         if let g = app.gcode {
-            Form {
+            RoomForm(isPage: true) {
                 Section {
                     CameraPicture().listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                     Text("Is the plate clear?").font(.title2.weight(.semibold)).listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
@@ -117,15 +117,15 @@ struct BeforePrintScreen: View {
                 } }
                 Section { ForEach(g.usedTools, id: \.self) { need($0, g) } } footer: { if !g.isForU1 { Text("This file wasn't sliced for a U1. Slice it again for the U1 before printing.") } }
                 Section {
-                    Toggle("Level the bed first", isOn: $app.options.levelBed).tint(.switchOn)
+                    Toggle("Level the bed first", isOn: $app.options.levelBed).switchTint()
                     Toggle(isOn: $app.options.calibrateFlow) {
                         VStack(alignment: .leading, spacing: 1) {
                             Text("Calibrate flow")
                             if !app.options.calibrateFlow, let n = app.flowNote(g) { Text(n).font(.footnote).foregroundStyle(.secondary) }
                         }
                     }
-                    .tint(.switchOn)
-                    Toggle("Record a time-lapse", isOn: $app.options.timelapse).tint(.switchOn)
+                    .switchTint()
+                    Toggle("Record a time-lapse", isOn: $app.options.timelapse).switchTint()
                 }
             }
             .safeAreaBar(edge: .bottom) {
@@ -164,6 +164,7 @@ struct BeforePrintScreen: View {
 }
 
 struct PrintingScreen: View {
+    @Environment(\.room) private var room
     @Environment(AppModel.self) private var app
     @State private var stopping = false
     var body: some View {
@@ -202,6 +203,7 @@ struct PrintingScreen: View {
                 .padding(20).frame(maxWidth: 620).frame(maxWidth: .infinity)
             } else { ContentUnavailableView("Waiting for your U1", systemImage: "printer", description: Text(app.printerAdvice ?? "It'll show up here in a moment.")) }
         }
+        .background { if room.theme == .glass { room.sky.ignoresSafeArea() } else if room.theme != .studio { room.colors.paper.color.ignoresSafeArea() } }
         .navigationTitle(app.status?.file.map { $0.replacingOccurrences(of: ".gcode", with: "") } ?? "Your U1").navigationBarTitleDisplayMode(.inline)
         .confirmationDialog("Stop this print?", isPresented: $stopping, titleVisibility: .visible) {
             Button("Stop Print", role: .destructive) { Task { await app.send(.cancel) } }

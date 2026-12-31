@@ -4,13 +4,14 @@ import QuatriqCore
 import UniformTypeIdentifiers
 
 struct PlateScreen: View {
+    @Environment(\.room) private var room
     @Environment(AppModel.self) private var app
     @State private var picking = false
     @State private var sheet: Sheet?
     @State private var dropping = false
     @State private var panel: CGFloat = 0
     @State private var controls: CGFloat = 0
-    enum Sheet: String, Identifiable { case toolheads, settings, printer, about; var id: String { rawValue } }
+    enum Sheet: String, Identifiable { case toolheads, settings, printer, about, themes; var id: String { rawValue } }
 
     var body: some View {
         GeometryReader { geo in
@@ -23,7 +24,7 @@ struct PlateScreen: View {
                     ScrollView { Group { if app.painter != nil { PaintControls() } else if app.mover != nil { MoveControls() } else { BigControls(sheet: $sheet) } }.padding(24).onGeometryChange(for: CGFloat.self, of: \.size.height) { controls = $0 } }
                         .scrollBounceBehavior(.basedOnSize)
                         .frame(maxWidth: wide ? 380 : .infinity, maxHeight: wide ? .infinity : min(max(controls, 200), geo.size.height * 0.5))
-                        .background(.background)
+                        .background(room.theme == .glass ? AnyShapeStyle(.regularMaterial) : AnyShapeStyle(room.paper))
                 }
             } else {
                 ZStack(alignment: .bottom) {
@@ -63,6 +64,7 @@ struct PlateScreen: View {
                 Menu("More", systemImage: "ellipsis") {
                     Button("Your U1", systemImage: "wifi") { sheet = .printer }
                     Button("Open the Sample", systemImage: "cube") { app.openSample() }
+                    Button("Themes", systemImage: "paintpalette") { sheet = .themes }
                     Button("About Quatriq", systemImage: "info.circle") { sheet = .about }
                 }
             }
@@ -76,10 +78,11 @@ struct PlateScreen: View {
         }
         .sheet(item: $sheet) { s in
             switch s {
-            case .toolheads: ToolheadsSheet().presentationDetents([.fraction(0.62), .large]).presentationBackground(Color(uiColor: .systemGroupedBackground))
-            case .settings: SettingsSheet()
-            case .printer: PrinterSheet()
-            case .about: AboutSheet()
+            case .toolheads: ToolheadsSheet().presentationDetents([.fraction(0.62), .large]).presentationBackground(room.theme == .glass ? AnyShapeStyle(.regularMaterial) : AnyShapeStyle(room.theme == .studio ? Color(uiColor: .systemGroupedBackground) : room.colors.sheet.color))
+            case .settings: SettingsSheet().roomSheet()
+            case .printer: PrinterSheet().roomSheet()
+            case .about: AboutSheet().roomSheet()
+            case .themes: ThemesSheet().presentationDetents([.height(404)]).presentationBackgroundInteraction(.enabled).presentationDragIndicator(.visible).roomSheet()
             }
         }
         .overlay { if app.isOpening || app.isSettingPaint || app.isSettingMove { ProgressView(app.isOpening ? "Opening" : "One moment").padding(24).background(.regularMaterial, in: .rect(cornerRadius: 26)) } }
@@ -246,7 +249,7 @@ struct BigControls: View {
             HStack {
                 Stepper("Infill \(app.settings.infill)%", value: $app.settings.infill, in: 0...100, step: 5)
             }
-            Toggle("Supports", isOn: Binding { app.settings.supports != .off } set: { app.settings.supports = $0 ? .tree : .off }).tint(.switchOn)
+            Toggle("Supports", isOn: Binding { app.settings.supports != .off } set: { app.settings.supports = $0 ? .tree : .off }).switchTint()
             Button { sheet = .settings } label: { HStack { Text("More settings"); Spacer(); Chevron() }.frame(minHeight: 44).contentShape(.rect) }.buttonStyle(.plain)
             SliceButton()
         }

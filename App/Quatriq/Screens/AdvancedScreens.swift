@@ -27,7 +27,7 @@ struct AdvancedSettings: View {
     @State private var name = ""
     var body: some View {
         let target = SettingsTarget.print(app)
-        Form {
+        RoomForm {
             FindField(prompt: "Find a print setting", text: $find)
             if !find.isEmpty { FoundSettings(pages: pages, find: find, target: target) } else {
                 Section { QualityPicker().padding(.vertical, 6) }
@@ -77,7 +77,7 @@ struct FilamentSettings: View {
     var body: some View {
         if let preset = app.filamentPreset(head) {
             let target = SettingsTarget.filament(preset, app)
-            Form {
+            RoomForm {
                 FindField(prompt: "Find a filament setting", text: $find)
                 if !find.isEmpty { FoundSettings(pages: pages, find: find, target: target) } else {
                     PageLinks(title: nil, pages: pages, target: target)
@@ -152,7 +152,7 @@ private extension [SettingsPage] {
 struct SettingsList: View {
     var title: String, groups: [SettingsPage.Group], target: SettingsTarget
     var body: some View {
-        Form { ForEach(groups) { g in Section(g.name) { ForEach(g.settings) { SettingRow(setting: $0, target: target) } } } }
+        RoomForm { ForEach(groups) { g in Section(g.name) { ForEach(g.settings) { SettingRow(setting: $0, target: target) } } } }
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
     }
@@ -196,7 +196,7 @@ struct SettingRow: View {
     @ViewBuilder private func control(_ now: String) -> some View {
         switch setting.type {
         case .switch where !setting.optional:
-            Toggle(setting.label, isOn: Binding { now == "1" } set: { target.set(setting, $0 ? "1" : "0") }).labelsHidden().tint(.switchOn)
+            Toggle(setting.label, isOn: Binding { now == "1" } set: { target.set(setting, $0 ? "1" : "0") }).labelsHidden().switchTint()
         case .switch, .choice:
             Picker(setting.label, selection: Binding { now } set: { target.set(setting, $0) }) {
                 if setting.optional || now == "nil" { Text("Printer's own").tag("nil") }

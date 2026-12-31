@@ -22,7 +22,7 @@ struct AwayScreen: View {
     }
 
     var body: some View {
-        Form {
+        RoomForm {
             if let a = app.awayHost {
                 Section { LabeledContent("Through", value: a); LabeledContent("In use now", value: app.isAway ? "Yes" : "No, you're home") } footer: {
                     Text("Keep Tailscale on, on this phone, and that computer awake. Look at the camera before you start a print from away: nobody's there to check the plate.")

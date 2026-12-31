@@ -117,6 +117,17 @@ final class Touch: XCTestCase {
         app.buttons["Done"].firstMatch.tap(); sleep(1); shot("f plate")
         XCTAssert(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Toolhead 1, Red'")).firstMatch.exists)
     }
+    func testThemes() {
+        open()
+        app.buttons["More"].tap(); app.buttons["Themes"].tap(); sleep(3)
+        for t in ["Studio", "Glass", "Gold Plate", "Blueprint", "Carbon", "Night Shift", "My Spools"] {
+            let b = app.buttons[t]; XCTAssert(b.waitForExistence(timeout: 5)); b.tap(); sleep(1); XCTAssert(b.isSelected); shot("T \(t)")
+        }
+        app.buttons["Light"].tap(); sleep(2); shot("U light"); app.buttons["Dark"].tap(); sleep(2); shot("U dark")
+        app.buttons["Toolhead 4, Blue"].tap(); sleep(2); shot("V blue")
+        app.buttons["Automatic"].tap(); app.buttons["Done"].firstMatch.tap(); sleep(1); XCTAssert(app.buttons["Slice"].isHittable)
+        app.terminate(); app.launch(); sleep(4); shot("W kept")
+    }
     func testAdvanced() {
         open()
         app.buttons.matching(NSPredicate(format: "label CONTAINS '0.20 mm Standard'")).firstMatch.tap(); sleep(1); shot("A simple")

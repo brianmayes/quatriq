@@ -7,7 +7,7 @@ struct ToolheadsSheet: View {
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
-            List {
+            RoomForm {
                 Section {
                     ForEach(0..<4, id: \.self) { t in
                         NavigationLink { SpoolScreen(head: t) } label: {
@@ -27,7 +27,7 @@ struct ToolheadsSheet: View {
                 if app.status != nil { Section { Button("Match to Loaded Spools") { app.matchToolheads() } } }
             }
             .navigationTitle("Toolheads").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { DoneButton { dismiss() } } }
         }
     }
     private func row(_ f: Int, _ m: Model) -> some View {
@@ -80,13 +80,13 @@ struct SettingsSheet: View {
                     .pickerStyle(.segmented).controlSize(.large).padding(.horizontal, 20).padding(.bottom, 10)
             }
             .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { DoneButton { dismiss() } } }
         }
     }
     private var simple: some View {
         @Bindable var app = app
         return
-            Form {
+            RoomForm {
                 Section { QualityPicker().padding(.vertical, 6) }
                 Section {
                     Stepper(value: $app.settings.walls, in: 1...10) { LabeledContent("Walls", value: app.settings.value("wall_loops") ?? "").monospacedDigit() }
@@ -99,9 +99,9 @@ struct SettingsSheet: View {
                             if let s = app.midair.first { Text(app.midair.count == 1 ? "This model starts in midair \(Int(s.height.rounded())) mm up" : "This model starts in midair in \(app.midair.count) places").font(.footnote).foregroundStyle(.secondary) }
                         }
                     }
-                    .tint(.switchOn)
+                    .switchTint()
                     Picker("Plate on your U1", selection: $app.settings.plate) { ForEach(SliceSettings.Plate.allCases, id: \.self) { Text($0.name).tag($0) } }
-                    Toggle("Prime tower", isOn: $app.settings.primeTower).tint(.switchOn)
+                    Toggle("Prime tower", isOn: $app.settings.primeTower).switchTint()
                 }
                 Section { Button("Back to Snapmaker's Defaults") { app.settings = SliceSettings() }.disabled(app.settings == SliceSettings()) }
             }
@@ -116,7 +116,7 @@ struct PrinterSheet: View {
     @State private var wrong: String?
     var body: some View {
         NavigationStack {
-            Form {
+            RoomForm {
                 if let p = app.printer {
                     Section {
                         if let n = app.printerName { LabeledContent("Name", value: n) }
@@ -164,7 +164,7 @@ struct PrinterSheet: View {
                 }
             }
             .navigationTitle("Your U1").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { DoneButton { dismiss() } } }
             .onAppear { app.finder.start() }
             .onDisappear { app.finder.stop() }
         }

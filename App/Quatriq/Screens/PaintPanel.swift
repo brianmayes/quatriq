@@ -46,7 +46,7 @@ struct SpoolScreen: View {
     static let colors = ["000000", "FFFFFF", "8C9099", "E72F1D", "F0711F", "F5C518", "2E9E4F", "2F7FD0", "003776", "7A3FA0", "E889B0", "7B4B2A"].compactMap { RGB(hex: $0) }
     var body: some View {
         let color = app.spoolColor(head) ?? RGB(r: 185, g: 186, b: 189), material = app.spoolMaterial(head)
-        Form {
+        RoomForm {
             Section("Color") {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 44)), count: 6), spacing: 8) {
                     ForEach(Self.colors, id: \.self) { c in

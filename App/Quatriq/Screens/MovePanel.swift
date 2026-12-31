@@ -70,13 +70,14 @@ private struct ThingRow: View {
 }
 
 private struct SmallButton: ButtonStyle {
+    @Environment(\.room) private var room
     var on = false
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration c: Configuration) -> some View {
         c.label.font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75).padding(.horizontal, 8)
             .frame(maxWidth: .infinity, minHeight: 44)
-            .foregroundStyle(Color(uiColor: on ? .systemBackground : .label))
-            .background(Color(uiColor: on ? .label : .secondarySystemFill), in: .capsule)
+            .foregroundStyle(on ? room.onButton : Color(uiColor: .label))
+            .background(on ? room.button : Color(uiColor: .secondarySystemFill), in: .capsule)
             .opacity(enabled ? (c.isPressed ? 0.7 : 1) : 0.4).contentShape(.capsule)
     }
 }
@@ -129,7 +130,7 @@ private struct SizePage: View {
                         }
                     }
                 }
-                Toggle("Keep its shape", isOn: $keepShape).tint(.switchOn).frame(minHeight: 44)
+                Toggle("Keep its shape", isOn: $keepShape).switchTint().frame(minHeight: 44)
             }
             HStack(spacing: 8) {
                 Button { step(-10) } label: { Image(systemName: "minus") }.buttonStyle(SmallButton()).accessibilityLabel("Smaller")

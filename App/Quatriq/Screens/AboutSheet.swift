@@ -8,7 +8,7 @@ struct AboutSheet: View {
     private var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "" }
     var body: some View {
         NavigationStack {
-            Form {
+            RoomForm {
                 Section { LabeledContent("Version", value: version) } footer: {
                     Text("Made by Brian Mayes. An independent app, not made by or connected with Snapmaker. Snapmaker is a trademark of its owner.")
                 }
@@ -25,7 +25,7 @@ struct AboutSheet: View {
                 }
             }
             .navigationTitle("About").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { DoneButton { dismiss() } } }
         }
     }
     private func link(_ name: String, _ page: String) -> some View {

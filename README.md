@@ -18,6 +18,7 @@ Help and questions: [printroomhq.com/quatriq](https://printroomhq.com/quatriq/)
 | Hard files (`tools/hard-files.py`) | 58 jobs: painted, huge, plate-filling, open, inside out, several plates. 50 slice, 8 are refused with a reason |
 | Advanced settings: 371 for the print, 103 for each filament | Every one changed and sliced on its own: one refusal (vase mode in two colors) and no crash |
 | Moving, copies, Auto-Rotate, painting, midair warning | Unit tests, and taps in the simulator |
+| Themes (`Theme.swift`, `Room.swift`) | A test measures that words and buttons can be read in all seven, light and dark, whatever spool is loaded. `tools/themes.sh` for looking |
 | Printing | A real U1: small, flat PLA parts, up to two colors |
 | Status, spools, camera | A real U1 |
 | Away from home, through Tailscale | A real U1 through a Raspberry Pi. The PC command hasn't been tried |

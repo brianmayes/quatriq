@@ -126,3 +126,24 @@ private func same(_ a: Model, _ b: Model) -> Bool {
         #expect(await p.missed == .cannotConnectToHost)
     }
 }
+
+@Suite struct Themes {
+    /// Words and buttons have to be readable in every theme, light and dark, whatever spool My Spools is wearing.
+    @Test func everythingCanBeRead() {
+        let white = RGB(r: 255, g: 255, b: 255), black = RGB(r: 0, g: 0, b: 0)
+        let spools = ["000000", "FFFFFF", "003776", "F5C518", "E72F1D", "8C9099", "2E9E4F", "E889B0", "7B4B2A", "00FF00"].compactMap { RGB(hex: $0) }
+        for t in Theme.allCases { for dark in [false, true] { for s in t == .spool ? spools : [spools[0]] {
+            let p = t.palette(dark: dark, spool: s), ink = dark || t.isAlwaysDark ? white : black
+            for (n, c) in [("paper", p.paper), ("sheet", p.sheet), ("row", p.row)] {
+                #expect(ink.contrast(c) >= 7, "\(t) \(dark) \(n)")
+                #expect(c.mixed(ink, 0.6).contrast(c) >= 4, "\(t) \(dark) quiet words on \(n)")
+            }
+            #expect(p.button.contrast(p.paper) >= 3 && p.onButton.contrast(p.button) >= (t == .spool ? 3.9 : 4.5), "\(t) \(dark) \(s) button")
+            #expect(p.button.contrast(p.sheet) >= 2.5, "\(t) \(dark) \(s) button on a sheet")
+        } } }
+    }
+    @Test func thePrettiestSpoolIsWorn() {
+        #expect(Theme.brightest([RGB(r: 0, g: 0, b: 0), RGB(r: 0, g: 55, b: 118), RGB(r: 255, g: 255, b: 255), RGB(r: 245, g: 197, b: 24)]) == RGB(r: 245, g: 197, b: 24))
+        #expect(Theme.brightest([]) == nil)
+    }
+}

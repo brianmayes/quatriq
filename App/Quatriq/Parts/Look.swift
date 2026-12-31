@@ -24,6 +24,7 @@ extension UIColor {
 
 /// A spool seen from the side: the filament's color around a hub with the toolhead's number. An empty one is dashed.
 struct Spool: View {
+    @Environment(\.room) private var room
     var number: Int
     var color: RGB?
     var size: CGFloat = 48
@@ -37,7 +38,7 @@ struct Spool: View {
             } else {
                 Circle().strokeBorder(.secondary, style: StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
             }
-            Circle().fill(Color(uiColor: .systemBackground)).frame(width: size * 0.44, height: size * 0.44)
+            Circle().fill(room.paper).frame(width: size * 0.44, height: size * 0.44)
             Text("\(number)").font(.system(size: size * 0.27, weight: .semibold)).monospacedDigit().foregroundStyle(Color(uiColor: .label))
         }
         .frame(width: size, height: size)
@@ -47,16 +48,17 @@ struct Spool: View {
     }
 }
 
-/// The app's one big button: ink on light, white on dark. Filament is the only color on screen.
+/// The app's one big button, in the theme's strongest color. In Studio that's ink on light and white on dark.
 struct BigButton: ButtonStyle {
     var quiet = false
+    @Environment(\.room) private var room
     @Environment(\.isEnabled) private var on
     func makeBody(configuration c: Configuration) -> some View {
         c.label.font(.headline).lineLimit(1).minimumScaleFactor(0.8)
             .frame(maxWidth: .infinity, minHeight: 52)
             // Fixed colors, not .primary: over a material that one turns see-through gray.
-            .foregroundStyle(Color(uiColor: quiet ? .label : .systemBackground))
-            .background(Color(uiColor: quiet ? .secondarySystemFill : .label), in: .capsule)
+            .foregroundStyle(quiet ? Color(uiColor: .label) : room.onButton)
+            .background(quiet ? Color(uiColor: .secondarySystemFill) : room.button, in: .capsule)
             .opacity(on ? (c.isPressed ? 0.75 : 1) : 0.4)
             .contentShape(.capsule)
     }
@@ -66,16 +68,19 @@ extension View {
     /// The panel at the bottom of the plate.
     func panel() -> some View {
         padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 16)
-            .background(Color(uiColor: .systemBackground).opacity(0.94), in: .rect(cornerRadius: 34, style: .continuous))
-            .shadow(color: .black.opacity(0.10), radius: 12, y: 2)
+            .modifier(Panel())
             .padding(.horizontal, 10)
             .frame(maxWidth: 620)
     }
 }
 
-extension Color {
-    /// A switch that's on: ink on light. On dark it's mid-gray, since the knob is white in both.
-    static let switchOn = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.56, alpha: 1) : .label })
+private struct Panel: ViewModifier {
+    @Environment(\.room) private var room
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 34, style: .continuous)
+        if room.theme == .glass { content.glassEffect(.regular, in: shape) }
+        else { content.background(room.paper.opacity(0.94), in: shape).shadow(color: .black.opacity(0.10), radius: 12, y: 2) }
+    }
 }
 
 /// A row that opens something, with one plain chevron.
