@@ -101,12 +101,35 @@ public enum PrinterError: LocalizedError, Equatable {
     }
 }
 
+/// What to say when there's no answer, by where it went wrong.
+public enum NoAnswer {
+    /// While setting up the way in from outside.
+    public static func settingUp(_ code: URLError.Code?, host: String) -> String {
+        switch code {
+        case .cannotFindHost, .dnsLookupFailed: "This phone can't find \"\(host)\". Check the name in the Tailscale app, and that Tailscale is on, on this phone. Its 100-something address works too."
+        case .cannotConnectToHost: "\(host) is there, but it isn't passing anything on to your U1. Run the command in step 2 on it."
+        case .networkConnectionLost, .badServerResponse: "\(host) answered, but your U1 didn't. Check that the U1 is on, and that step 2 has the right address for it."
+        case .appTransportSecurityRequiresSecureConnection: "iPhones don't let apps use that kind of address. Use the computer's name from the Tailscale app."
+        case .notConnectedToInternet, .dataNotAllowed: "This phone isn't online right now."
+        default: "\(host) didn't answer in time. Check that it's awake, and that Tailscale is on, there and on this phone."
+        }
+    }
+    /// Once a U1 is set up. `away` is the computer it goes through from outside, when there is one.
+    public static func later(onWiFi: Bool, away: String?) -> String {
+        if let away, !onWiFi { return "Your U1 isn't answering through \(away). Check that Tailscale is on, on this phone, and that \(away) is awake." }
+        if !onWiFi { return "This phone isn't on Wi-Fi, and your U1 is only set up to work at home. Set up Away from home, below, to use it from here." }
+        return PrinterError.unreachable.errorDescription!
+    }
+}
+
 /// Talks to a U1 on the same network, through the Moonraker service its firmware runs on port 7125.
 public actor Printer {
     public nonisolated let host: String
     private let base: URL
     private let session: URLSession
     private var cameraAwake = Date.distantPast
+    /// Why the last call got no answer.
+    public private(set) var missed: URLError.Code?
     private var demo: DemoU1?
     public nonisolated let isDemo: Bool
 
@@ -115,7 +138,7 @@ public actor Printer {
         host = "demo"; base = URL(string: "http://demo.invalid")!; session = URLSession(configuration: .ephemeral); demo = DemoU1(); isDemo = true
     }
 
-    public init(host raw: String) throws {
+    public init(host raw: String, patience: TimeInterval = 6) throws {
         var h = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         for p in ["http://", "https://"] where h.lowercased().hasPrefix(p) { h = String(h.dropFirst(p.count)) }
         h = String(h.prefix { $0 != "/" })
@@ -123,7 +146,7 @@ public actor Printer {
               let u = URL(string: "http://\(h.contains(":") ? h : h + ":7125")") else { throw PrinterError.badAddress }
         host = h; base = u; isDemo = false
         let c = URLSessionConfiguration.ephemeral
-        c.timeoutIntervalForRequest = 6; c.waitsForConnectivity = false; c.requestCachePolicy = .reloadIgnoringLocalCacheData
+        c.timeoutIntervalForRequest = patience; c.waitsForConnectivity = false; c.requestCachePolicy = .reloadIgnoringLocalCacheData
         session = URLSession(configuration: c)
     }
 
@@ -140,8 +163,10 @@ public actor Printer {
         let data: Data, resp: URLResponse
         do { (data, resp) = try await upload == nil ? session.data(for: r) : session.upload(for: r, fromFile: upload!) } catch is CancellationError { throw CancellationError() } catch {
             if (error as? URLError)?.code == .cancelled { throw CancellationError() }
+            missed = (error as? URLError)?.code
             throw PrinterError.unreachable
         }
+        missed = nil
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
         if code == 401 || code == 403 { throw PrinterError.needsKey }
         guard (200..<300).contains(code) else {

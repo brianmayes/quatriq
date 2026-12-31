@@ -11,7 +11,7 @@
 </array>
 <key>LSSupportsOpeningDocumentsInPlace</key><true/>
 <key>ITSAppUsesNonExemptEncryption</key><false/>
-<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/><key>NSExceptionDomains</key><dict><key>ts.net</key><dict><key>NSIncludesSubdomains</key><true/><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict></dict></dict>
+<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/><key>NSExceptionDomains</key><dict><key>100.64.0.0/10</key><dict><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict><key>ts.net</key><dict><key>NSIncludesSubdomains</key><true/><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict></dict></dict>
 <key>NSBonjourServices</key><array><string>_snapmaker._tcp</string></array>
 <key>NSLocalNetworkUsageDescription</key><string>Quatriq finds and talks to the U1 on your Wi-Fi to see its spools, show its camera and send prints.</string>
 <key>UILaunchScreen</key><dict/>

@@ -148,6 +148,10 @@ final class Touch: XCTestCase {
             f.tap(); f.typeText(away + "\n")
             XCTAssert(app.buttons["Remove"].waitForExistence(timeout: 15)); sleep(1); shot("r saved")
             app.navigationBars["Away from Home"].buttons.firstMatch.tap(); sleep(1)
+            // Disconnect, connect again: the way in should still be there.
+            while !app.buttons["Disconnect"].isHittable { app.swipeUp() }
+            app.buttons["Disconnect"].tap(); XCTAssert(u1.waitForExistence(timeout: 15)); u1.tap(); sleep(4)
+            XCTAssert(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Away from home' AND label CONTAINS 'Ready'")).firstMatch.exists); shot("s kept")
         }
         app.buttons["Done"].firstMatch.tap(); sleep(2); shot("p plate")
     }

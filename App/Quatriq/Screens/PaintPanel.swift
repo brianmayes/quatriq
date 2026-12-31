@@ -14,7 +14,7 @@ struct PaintControls: View {
                     Button { app.paintHead = t } label: {
                         VStack(spacing: 6) {
                             Spool(number: t + 1, color: c, size: 44, isActive: on).frame(height: 52)
-                            Text(c?.plainName ?? "Empty").font(.footnote.weight(on ? .semibold : .regular)).lineLimit(1).minimumScaleFactor(0.8)
+                            Text(c?.plainName ?? app.noSpool).font(.footnote.weight(on ? .semibold : .regular)).lineLimit(1).minimumScaleFactor(0.8)
                         }
                         .frame(maxWidth: .infinity).contentShape(.rect)
                     }

@@ -197,10 +197,10 @@ struct PrintingScreen: View {
                             Button("Stop") { stopping = true }.buttonStyle(BigButton(quiet: true))
                         }
                     }
-                    if let w = app.printerProblem { Text(w).font(.footnote).foregroundStyle(.secondary) }
+                    if let w = app.printerAdvice { Text(w).font(.footnote).foregroundStyle(.secondary) }
                 }
                 .padding(20).frame(maxWidth: 620).frame(maxWidth: .infinity)
-            } else { ContentUnavailableView("Waiting for your U1", systemImage: "printer", description: Text(app.printerProblem ?? "It'll show up here in a moment.")) }
+            } else { ContentUnavailableView("Waiting for your U1", systemImage: "printer", description: Text(app.printerAdvice ?? "It'll show up here in a moment.")) }
         }
         .navigationTitle(app.status?.file.map { $0.replacingOccurrences(of: ".gcode", with: "") } ?? "Your U1").navigationBarTitleDisplayMode(.inline)
         .confirmationDialog("Stop this print?", isPresented: $stopping, titleVisibility: .visible) {

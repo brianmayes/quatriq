@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import Network
 import SwiftUI
 import QuatriqCore
 import simd
@@ -255,6 +256,8 @@ import simd
         guard status == nil, let f = map.toolhead.filter({ $0.value == t }).keys.min() else { return nil }
         return shownColor(f)
     }
+    /// What to call a toolhead with no spool to show. Only the U1 can say that it's empty.
+    var noSpool: String { status == nil ? "Not set" : "Empty" }
     func spoolMaterial(_ t: Int) -> String {
         if toolheads[t].isLoaded, let m = toolheads[t].material { return m }
         guard let m = model, let f = map.toolhead.filter({ $0.value == t }).keys.min(), f < m.filaments.count else { return "PLA" }
@@ -453,7 +456,7 @@ import simd
         let p = try Printer(host: host)
         guard try await p.isU1() else { throw PrinterError.oddAnswer }
         let who = try? await p.identity()
-        if let sn = who?.serial, let old = printerSerial, sn != old { awayHost = nil }   // the old one's way in from outside
+        if let sn = who?.serial, sn != printerSerial { keepAway(); awayHost = ways[sn] }   // each U1 has its own way in from outside
         homeHost = p.host; printerName = who?.name; printerSerial = who?.serial
         for (k, v) in [("printer", homeHost), ("printerName", printerName), ("printerSerial", printerSerial)] { UserDefaults.standard.set(v, forKey: k) }
         try await use(p, away: false)
@@ -471,6 +474,18 @@ import simd
     /// Where the U1 is on the home network, and the address of a computer there that passes on to it over Tailscale.
     private(set) var homeHost = UserDefaults.standard.string(forKey: "printer")
     private(set) var awayHost = UserDefaults.standard.string(forKey: "away") { didSet { UserDefaults.standard.set(awayHost, forKey: "away") } }
+    /// The way in for each U1 by its serial number, so it's still there after Disconnect.
+    private var ways = UserDefaults.standard.dictionary(forKey: "ways") as? [String: String] ?? [:] { didSet { UserDefaults.standard.set(ways, forKey: "ways") } }
+    private func keepAway() { if let sn = printerSerial, let a = awayHost { ways[sn] = a } }
+    private let network = NWPathMonitor()
+    private(set) var onWiFi = true
+    private func watchNetwork() {
+        guard network.pathUpdateHandler == nil else { return }
+        network.pathUpdateHandler = { [weak self] p in let w = p.usesInterfaceType(.wifi) || p.usesInterfaceType(.wiredEthernet); Task { @MainActor in self?.onWiFi = w } }
+        network.start(queue: .main)
+    }
+    /// Why the U1 isn't answering, when it isn't.
+    var printerAdvice: String? { printerProblem.map { $0 == PrinterError.unreachable.errorDescription ? NoAnswer.later(onWiFi: onWiFi, away: awayHost) : $0 } }
     /// Talking to the U1 from outside right now.
     private(set) var isAway = false
     private var triedHome = Date.distantPast
@@ -502,15 +517,18 @@ import simd
         else if let p = await h.value { try? await use(p, away: false) }
         else if printer != nil { printerProblem = PrinterError.unreachable.errorDescription }
     }
+    /// Throws a sentence that says what to do about it.
     func setAway(_ host: String) async throws {
-        let p = try Printer(host: host)
-        guard try await p.isU1() else { throw PrinterError.oddAnswer }
+        let p = try Printer(host: host, patience: 15)   // the first try through Tailscale can be slow on cellular
+        do { guard try await p.isU1() else { throw PrinterError.oddAnswer } } catch PrinterError.unreachable { throw AwayProblem(errorDescription: NoAnswer.settingUp(await p.missed, host: p.host)) }
         if let sn = printerSerial, let there = try await p.identity().serial, there != sn { throw PrinterError.otherPrinter }
         awayHost = p.host
+        if status == nil || printerProblem != nil { await findWay() }
     }
-    func forgetAway() { awayHost = nil; if isAway { Task { await findWay() } } }
+    func forgetAway() { awayHost = nil; if let sn = printerSerial { ways[sn] = nil }; if isAway { Task { await findWay() } } }
 
     func forgetPrinter() {
+        keepAway()
         printer = nil; status = nil; printerProblem = nil; printerName = nil; printerSerial = nil; homeHost = nil; awayHost = nil; isAway = false
         for k in ["printer", "printerName", "printerSerial"] { UserDefaults.standard.removeObject(forKey: k) }
         matchToolheads()
@@ -526,6 +544,7 @@ import simd
     }
 
     func watchPrinter() async {
+        watchNetwork()
         while !Task.isCancelled {
             if awayHost != nil, status == nil { await findWay() } else { await refresh() }
             if isDemo { try? await Task.sleep(for: .seconds(1)); continue }
@@ -583,6 +602,8 @@ import simd
     func demo(status s: PrinterStatus, estimate e: Double?) { status = s; estimate = e; matchToolheads() }
     #endif
 }
+
+struct AwayProblem: LocalizedError { var errorDescription: String? }
 
 /// Launch arguments for screenshots, in Debug builds only.
 enum Demo {

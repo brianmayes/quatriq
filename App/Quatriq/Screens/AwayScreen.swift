@@ -60,7 +60,6 @@ struct AwayScreen: View {
         isTrying = true; wrong = nil
         Task {
             do { try await app.setAway(address) }
-            catch PrinterError.unreachable { wrong = "No answer. Check that Tailscale is on, on both, that the computer is awake, and that the command ran without an error." }
             catch { wrong = error.localizedDescription }
             isTrying = false
         }

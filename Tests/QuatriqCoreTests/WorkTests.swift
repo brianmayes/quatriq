@@ -107,3 +107,22 @@ private func same(_ a: Model, _ b: Model) -> Bool {
     }
     @Test func noAnswerIsNotUp() { #expect(Spot(Data("{}".utf8)) == nil) }
 }
+
+@Suite struct NoAnswers {
+    @Test func eachReasonSaysWhatToDo() {
+        func say(_ c: URLError.Code?) -> String { NoAnswer.settingUp(c, host: "pi") }
+        #expect(say(.cannotFindHost).contains("can't find") && say(.cannotConnectToHost).contains("step 2") && say(.networkConnectionLost).contains("U1 is on"))
+        #expect(say(.timedOut).contains("awake") && say(.appTransportSecurityRequiresSecureConnection).contains("name"))
+        #expect(Set([say(.cannotFindHost), say(.cannotConnectToHost), say(.networkConnectionLost), say(.timedOut), say(.notConnectedToInternet)]).count == 5)
+    }
+    @Test func offWiFiPointsToAway() {
+        #expect(NoAnswer.later(onWiFi: false, away: nil).contains("Away from home"))
+        #expect(NoAnswer.later(onWiFi: false, away: "pi").contains("through pi"))
+        #expect(NoAnswer.later(onWiFi: true, away: nil) == PrinterError.unreachable.errorDescription)
+    }
+    @Test func theReasonIsKept() async throws {
+        let p = try Printer(host: "127.0.0.1:9", patience: 3)
+        await #expect(throws: PrinterError.unreachable) { try await p.isU1() }
+        #expect(await p.missed == .cannotConnectToHost)
+    }
+}

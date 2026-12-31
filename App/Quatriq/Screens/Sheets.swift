@@ -14,7 +14,7 @@ struct ToolheadsSheet: View {
                             let c = app.spoolColor(t)
                             HStack(spacing: 14) {
                                 Spool(number: t + 1, color: c, size: 36)
-                                Text(c?.plainName ?? "Empty")
+                                Text(c?.plainName ?? app.noSpool)
                                 Spacer()
                                 if c != nil { Text(app.spoolMaterial(t)).foregroundStyle(.secondary) }
                             }
@@ -122,10 +122,10 @@ struct PrinterSheet: View {
                         if let n = app.printerName { LabeledContent("Name", value: n) }
                         if !app.isDemo { LabeledContent("Address", value: app.homeHost ?? p.host) }
                         LabeledContent("Status", value: app.printerProblem == nil ? (app.status.map { Self.word($0.phase) } ?? "Connecting") + (app.isAway ? ", from away" : "") : "Not answering")
-                    } footer: { if app.isDemo { Text("This one isn't real. It's for trying Quatriq without a U1: slice something, tap Print, and it pretends to print it in a minute and a half.") } else if let w = app.printerProblem { Text(w) } }
-                    Section { ForEach(app.toolheads) { h in
+                    } footer: { if app.isDemo { Text("This one isn't real. It's for trying Quatriq without a U1: slice something, tap Print, and it pretends to print it in a minute and a half.") } else if let w = app.printerAdvice { Text(w) } }
+                    if app.status != nil { Section { ForEach(app.toolheads) { h in
                         LabeledContent { Text(h.isLoaded ? (h.material ?? "Loaded") : "Empty") } label: { HStack(spacing: 12) { Spool(number: h.id + 1, color: h.isLoaded ? h.color : nil, size: 34); Text(h.isLoaded ? h.color?.plainName ?? "Unknown" : "Toolhead \(h.id + 1)") } }
-                    } }
+                    } } }
                     if !app.isDemo { Section {
                         NavigationLink { AwayScreen() } label: { LabeledContent("Away from home", value: app.awayHost == nil ? "Not set up" : "Ready") }
                     } footer: { Text(app.awayHost == nil ? "Print and watch from anywhere, through a computer that stays on at home." : "Quatriq switches over by itself when you leave.") } }

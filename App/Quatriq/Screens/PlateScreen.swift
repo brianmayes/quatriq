@@ -180,12 +180,12 @@ struct ToolheadRow: View {
                 let c = app.spoolColor(t), used = app.map.toolhead.values.contains(t)
                 VStack(spacing: 6) {
                     Spool(number: t + 1, color: c, size: size)
-                    Text(c?.plainName ?? "Empty").font(.footnote).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(c?.plainName ?? app.noSpool).font(.footnote).lineLimit(1).minimumScaleFactor(0.8)
                 }
                 .opacity(used || c == nil ? 1 : 0.45)
                 .frame(maxWidth: .infinity)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Toolhead \(t + 1), \(c?.plainName ?? "empty")\(used ? "" : ", not used")")
+                .accessibilityLabel("Toolhead \(t + 1), \(c?.plainName ?? app.noSpool.lowercased())\(used ? "" : ", not used")")
             }
         }
     }
