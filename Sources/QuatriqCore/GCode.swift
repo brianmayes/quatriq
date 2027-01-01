@@ -12,6 +12,8 @@ public struct GCode: Sendable {
         public var a: SIMD2<Float>, b: SIMD2<Float>, width: Float, tool: UInt8, kind: Kind
         /// Whether its top can be seen once the whole print is there.
         public var shows = false
+        /// For an outer wall, from the middle of the line to the outside of the plastic, at each end. Zero when it isn't clear which side is out.
+        public var outA = SIMD2<Float>.zero, outB = SIMD2<Float>.zero
     }
     public struct Layer: Sendable {
         public var z: Float, height: Float
@@ -155,22 +157,28 @@ public struct GCode: Sendable {
         for l in lines { lo = simd_min(lo, simd_min(l.a, l.b)); hi = simd_max(hi, simd_max(l.a, l.b)) }
         let size = hi - lo
         guard size.x.isFinite, size.x < 2000, size.y < 2000 else { for i in lines.indices { lines[i].shows = true }; return }
-        let w = Int(size.x) + 2, h = Int(size.y) + 2
+        // About as wide as a line. Any coarser, and a ledge narrower than a square would be missed.
+        let cell: Float = 0.4, w = Int(size.x / cell) + 2, h = Int(size.y / cell) + 2
         // Which layer last put plastic in each square, counting down from the top.
         var above = [Int32](repeating: -1, count: w * h)
         func walk(_ l: Line, _ visit: (Int) -> Bool) {
-            let d = l.b - l.a, n = max(1, Int((simd_length(d) / 0.7).rounded(.up)))
+            let d = l.b - l.a, n = max(1, Int((simd_length(d) / 0.28).rounded(.up)))
             for k in 0...n {
-                let p = l.a + d * (Float(k) / Float(n)) - lo
+                let p = (l.a + d * (Float(k) / Float(n)) - lo) / cell
                 if !visit(Int(p.y) * w + Int(p.x)) { return }
             }
         }
+        findOutsides(lo, w: w, h: h, cell: cell)
+        var same = Set<Spot>()
         for li in layers.indices.reversed() {
             let next = Int32(li + 1)
             for i in layers[li].lines {
                 let l = lines[i]
                 switch l.kind {
                 case .skin, .brim: lines[i].shows = true
+                case .outerWall where l.outA != .zero:
+                    // Straight walls sit right on top of each other. Anything else leaves a ledge, however small.
+                    lines[i].shows = !same.contains(Spot(l))
                 case .outerWall, .innerWall, .support, .tower:
                     var open = false
                     walk(l) { open = above[$0] != next; return !open }
@@ -179,6 +187,59 @@ public struct GCode: Sendable {
                 }
             }
             for i in layers[li].lines { walk(lines[i]) { above[$0] = Int32(li); return true } }
+            same.removeAll(keepingCapacity: true)
+            for i in layers[li].lines where lines[i].kind == .outerWall { same.insert(Spot(lines[i])) }
+        }
+    }
+
+    /// Where a line is, to two hundredths of a millimeter, whichever way it was drawn.
+    private struct Spot: Hashable {
+        var x: Int32, y: Int32, dx: Int32, dy: Int32
+        init(_ l: Line) {
+            func r(_ v: Float) -> Int32 { Int32((v * 50).rounded()) }
+            x = r(l.a.x + l.b.x); y = r(l.a.y + l.b.y); dx = r(abs(l.a.x - l.b.x)); dy = r(abs(l.a.y - l.b.y))
+        }
+    }
+    /// Which side of each outer wall is the outside: the one without the rest of the print. Each loop votes, since
+    /// one spot can be fooled by a gap in the infill.
+    private mutating func findOutsides(_ lo: SIMD2<Float>, w: Int, h: Int, cell: Float) {
+        var full = [Int32](repeating: -1, count: w * h)
+        for li in layers.indices {
+            let r = layers[li].lines, me = Int32(li)
+            for i in r where lines[i].kind != .outerWall && lines[i].kind != .brim && lines[i].kind != .support && lines[i].kind != .tower {
+                let l = lines[i], d = l.b - l.a, n = max(1, Int((simd_length(d) / 0.28).rounded(.up)))
+                for k in 0...n { let p = (l.a + d * (Float(k) / Float(n)) - lo) / cell; full[Int(p.y) * w + Int(p.x)] = me }
+            }
+            func plastic(_ p: SIMD2<Float>) -> Bool {
+                let q = (p - lo) / cell
+                return q.x >= 0 && q.y >= 0 && Int(q.x) < w && Int(q.y) < h && full[Int(q.y) * w + Int(q.x)] == me
+            }
+            var i = r.lowerBound
+            while i < r.upperBound {
+                guard lines[i].kind == .outerWall else { i += 1; continue }
+                var j = i + 1
+                while j < r.upperBound, lines[j].kind == .outerWall, simd_distance(lines[j - 1].b, lines[j].a) < 0.02 { j += 1 }
+                var vote = 0
+                for k in stride(from: i, to: j, by: max(1, (j - i) / 48)) {
+                    let l = lines[k], d = l.b - l.a, len = simd_length(d); guard len > 0.05 else { continue }
+                    let left = SIMD2(-d.y, d.x) / len * l.width, m = (l.a + l.b) / 2
+                    vote += (plastic(m + left) ? 1 : 0) - (plastic(m - left) ? 1 : 0)
+                }
+                if vote != 0 {
+                    // Square corners stay square: each end leans halfway toward the next line.
+                    let closed = simd_distance(lines[i].a, lines[j - 1].b) < 0.6, sign: Float = vote > 0 ? -1 : 1
+                    func out(_ k: Int) -> SIMD2<Float>? { let d = lines[k].b - lines[k].a, n = simd_length(d); return n > 0.001 ? SIMD2(-d.y, d.x) / n * sign : nil }
+                    var before = closed ? (i..<j).last { out($0) != nil }.flatMap(out) : nil
+                    for k in i..<j {
+                        guard let me = out(k) else { continue }
+                        let after = (k + 1 < j ? (k + 1..<j).first { out($0) != nil } : closed ? i : nil).flatMap(out) ?? me
+                        func corner(_ o: SIMD2<Float>) -> SIMD2<Float> { let s = me + o, c = 1 + simd_dot(me, o); return (c < 0.35 ? me : s / c) * lines[k].width / 2 }
+                        lines[k].outA = corner(before ?? me); lines[k].outB = corner(after)
+                        before = me
+                    }
+                }
+                i = j
+            }
         }
     }
 

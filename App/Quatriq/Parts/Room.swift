@@ -71,15 +71,15 @@ extension Stage {
         let top = SCNMaterial(), edge = SCNMaterial()
         for m in [top, edge] { m.lightingModel = .lambert }
         top.diffuse.contents = c.plate.ui; edge.diffuse.contents = c.plate.mixed(dark ? RGB(r: 255, g: 255, b: 255) : RGB(r: 0, g: 0, b: 0), 0.08).ui
-        var grid: UIColor? = c.line.ui, mirror: CGFloat = 0, tiles: Float = 1
+        var grid: UIColor? = c.line.ui, mirror: CGFloat = 0, glancing: CGFloat = 0, tiles: Float = 1
         var sunny: CGFloat = 780, around: CGFloat = 430, rim: CGFloat = 220, shade: CGFloat = 0.32
         var sunColor = UIColor.white, rimColor = UIColor.white, from = SCNVector3(200, 420, 180)
         switch r.theme {
         case .studio, .spool: break
         case .glass:
             top.lightingModel = .blinn; top.specular.contents = UIColor(white: 0.5, alpha: 1); top.shininess = 0.6
-            top.transparency = dark ? 0.42 : 0.55; edge.transparency = 0.9; edge.diffuse.contents = c.plate.mixed(RGB(r: 255, g: 255, b: 255), dark ? 0.35 : 0.6).ui
-            mirror = dark ? 0.28 : 0.30; shade = 0.18
+            edge.diffuse.contents = c.plate.mixed(RGB(r: 255, g: 255, b: 255), dark ? 0.35 : 0.6).ui
+            mirror = 0.10; glancing = 0.80; shade = 0.18
         case .gold:
             for m in [top, edge] { m.lightingModel = .physicallyBased; m.metalness.contents = 1.0; m.diffuse.contents = UIColor(red: 0.86, green: 0.66, blue: 0.33, alpha: 1); m.roughness.contents = 0.42 }
             top.diffuse.contents = Surface.gold; top.roughness.contents = Surface.rough; top.normal.contents = Surface.bumps; top.normal.intensity = 0.4; tiles = 3
@@ -87,43 +87,78 @@ extension Stage {
         case .blueprint:
             top.lightingModel = .constant; top.diffuse.contents = Surface.blueprint(paper: c.plate, line: c.line); grid = nil; shade = 0.22
         case .carbon:
-            top.lightingModel = .physicallyBased; top.diffuse.contents = Surface.weave; top.roughness.contents = Surface.weaveRough; top.metalness.contents = 0.35
-            top.clearCoat.contents = 1.0; top.clearCoatRoughness.contents = 0.34
-            grid = nil; mirror = 0.12; tiles = 32; rim = 340
+            top.lightingModel = .blinn; top.diffuse.contents = Surface.weave; top.specular.contents = Surface.weaveShine; top.shininess = 0.22
+            grid = nil; mirror = 0.04; glancing = 0.36; tiles = 32; rim = 340
         case .night:
             // One lamp over the front of the plate, and the glow of the room behind it.
             from = SCNVector3(110, 430, 40); sunColor = UIColor(red: 0.93, green: 0.965, blue: 1, alpha: 1); sunny = 960; around = 170; rim = 300
-            rimColor = UIColor(red: 0.62, green: 0.76, blue: 1, alpha: 1); mirror = 0.30; shade = 0.55
+            rimColor = UIColor(red: 0.62, green: 0.76, blue: 1, alpha: 1); mirror = 0.10; glancing = 0.80; shade = 0.55
         }
-        for p in [top.diffuse, top.roughness, top.normal] { p.mipFilter = .linear; p.maxAnisotropy = 16; p.wrapS = .repeat; p.wrapT = .repeat; p.contentsTransform = SCNMatrix4MakeScale(tiles, tiles, 1) }
-        // Only metal and clear coat look at this. Everything else is lit by the lamps.
-        scene.lightingEnvironment.contents = [.gold, .carbon].contains(r.theme) ? Surface.studio(warm: r.theme == .gold) : nil; scene.lightingEnvironment.intensity = r.theme == .gold ? (dark ? 1.15 : 1.4) : 0.5
+        for p in [top.diffuse, top.roughness, top.normal, top.specular] { p.mipFilter = .linear; p.maxAnisotropy = 16; p.wrapS = .repeat; p.wrapT = .repeat; p.contentsTransform = SCNMatrix4MakeScale(tiles, tiles, 1) }
+        // Only the gold looks at this. Everything else is lit by the lamps.
+        scene.lightingEnvironment.contents = r.theme == .gold ? Surface.softboxes : nil; scene.lightingEnvironment.intensity = dark ? 1.15 : 1.4
         let slab = plate.childNode(withName: "slab", recursively: false)!
-        slab.geometry!.materials = [edge, edge, edge, edge, top, edge]
+        // Looking into a glossy plate, its underside would be in the way.
+        let under = SCNMaterial(); under.colorBufferWriteMask = []; under.writesToDepthBuffer = false
+        slab.geometry!.materials = [edge, edge, edge, edge, top, mirror > 0 ? under : edge]
         let g = plate.childNode(withName: "grid", recursively: false)!
         g.isHidden = grid == nil; if let grid { g.geometry!.firstMaterial!.diffuse.contents = grid }
-        plate.childNode(withName: "mirror", recursively: false)?.removeFromParentNode()
-        if mirror > 0 {
-            let f = SCNFloor(); f.width = 270; f.length = 270; f.reflectivity = mirror; f.reflectionFalloffEnd = 150; f.reflectionResolutionScaleFactor = 0.6
-            f.firstMaterial!.lightingModel = .constant; f.firstMaterial!.writesToDepthBuffer = false
-            f.firstMaterial!.blendMode = .add; f.firstMaterial!.diffuse.contents = UIColor.black
-            let n = SCNNode(geometry: f); n.name = "mirror"; n.position = SCNVector3(135, 0.02, -135); n.castsShadow = false; plate.addChildNode(n)
-        }
+        isGlossy = mirror > 0
+        gloss.shine(isGlossy ? top : nil, flat: mirror, edge: glancing); gloss.look(from: camera); reflect()
         lamp.light!.intensity = sunny; lamp.light!.color = sunColor; lamp.light!.shadowColor = UIColor(white: 0, alpha: shade)
         lamp.position = from; lamp.look(at: SCNVector3(135, 0, -135))
         glow.light!.intensity = around; side.light!.intensity = rim; side.light!.color = rimColor
         SCNTransaction.commit()
     }
 
+    /// The reflection in a glossy plate: everything on it again, upside down underneath. Made again whenever that changes.
+    func reflect() {
+        mirrored.childNodes.forEach { $0.removeFromParentNode() }
+        guard isGlossy else { return }
+        for n in onPlate { let c = n.clone(); c.enumerateHierarchy { q, _ in q.castsShadow = false }; mirrored.addChildNode(c) }
+    }
+    /// For anything that can stand on the plate. Its reflection is only seen through the plate, and is lit like the real one.
+    static let reflected: [SCNShaderModifierEntryPoint: String] = [.surface: """
+    #pragma body
+    float3 at = (scn_frame.inverseViewTransform * float4(_surface.position, 1.0)).xyz;
+    if (at.y < -0.07) {
+        float3 eye = scn_frame.inverseViewTransform[3].xyz;
+        float2 q = eye.xz + (at.xz - eye.xz) * (eye.y / (eye.y - at.y));
+        if (q.x < 0.0 || q.x > 270.0 || q.y > 0.0 || q.y < -270.0) discard_fragment();
+        float3 n = (scn_frame.inverseViewTransform * float4(_surface.normal, 0.0)).xyz, v = eye - at;
+        n.y = -n.y; v.y = -v.y;
+        if (dot(n, v) < 0.0) n = -n;
+        _surface.normal = normalize((scn_frame.viewTransform * float4(n, 0.0)).xyz);
+    }
+    """]
+
     /// A theme's card: the sample bird on its plate.
     static func card(_ r: Room, bird: Model, colors: [Int: RGB], size: CGSize) -> UIImage? {
         guard let b = bird.bounds, let gpu = MTLCreateSystemDefaultDevice() else { return nil }
-        let s = Stage(); s.dress(r, in: nil); s.put(bird, colors: colors)
+        let s = Stage(); s.dress(r, in: nil); s.put(bird, colors: colors); s.reflect()
         let c = (b.min + b.max) / 2
         s.look(at: SCNVector3(c.x, c.z * 0.86, -c.y), size: 124, viewport: size)
+        s.gloss.look(from: s.camera)
         let q = SCNRenderer(device: gpu); q.scene = s.scene; q.pointOfView = s.camera
         return q.snapshot(atTime: 0, with: size, antialiasingMode: .multisampling4X)
     }
+}
+
+/// Glossy plates reflect a little when you look straight down at them, and a lot when you look along them.
+final class Gloss: NSObject, SCNSceneRendererDelegate, @unchecked Sendable {
+    private let lock = NSLock()
+    private var skin: SCNMaterial?, flat: CGFloat = 0, edge: CGFloat = 0
+    func shine(_ m: SCNMaterial?, flat f: CGFloat, edge e: CGFloat) { lock.withLock { skin = m; flat = f; edge = e } }
+    func look(from n: SCNNode) {
+        lock.withLock {
+            guard let skin else { return }
+            let down = CGFloat(min(1, abs(n.presentation.worldFront.y)))   // 1 straight down, 0 along the plate
+            let k = min(0.9, flat + edge * pow(1 - down, 2.6))
+            // The reflection is under the plate, so the plate thins out to show it.
+            if abs(skin.transparency - (1 - k)) > 0.002 { SCNTransaction.begin(); SCNTransaction.disableActions = true; skin.transparency = 1 - k; SCNTransaction.commit() }
+        }
+    }
+    func renderer(_ r: any SCNSceneRenderer, updateAtTime t: TimeInterval) { if let n = r.pointOfView { look(from: n) } }
 }
 
 /// The pictures on the plates, drawn once.
@@ -141,11 +176,9 @@ extension Stage {
     static let gold = grain(seed: 7) { n, _ in let v = 0.95 + 0.05 * n; return (0.83 * v, 0.62 * v, 0.29 * v) }
     static let rough = grain(seed: 11) { n, m in let v = m > 0.985 ? 0.12 : 0.25 + 0.08 * n; return (v, v, v) }
     static let bumps = grain(seed: 5) { n, m in (0.5 + 0.22 * (n - 0.5), 0.5 + 0.22 * (m - 0.5), 1) }
-    /// What the shiny plates reflect: a dark room with soft lights all around it.
-    static func studio(warm: Bool) -> UIImage {
-        let k = "studio\(warm)"; if let i = skies[k] { return i }
-        let i = draw(CGSize(width: 1024, height: 512)) { c, s in
-            let hi = warm ? UIColor(red: 1, green: 0.95, blue: 0.86, alpha: 1) : UIColor.white
+    /// What the gold reflects: a dark room with soft lights all around it.
+    static let softboxes = draw(CGSize(width: 1024, height: 512)) { c, s in
+            let hi = UIColor(red: 1, green: 0.95, blue: 0.86, alpha: 1)
             func fade(_ r: CGRect, _ a: CGFloat) {
                 c.saveGState(); c.setShadow(offset: .zero, blur: 46, color: hi.withAlphaComponent(a).cgColor); c.setFillColor(hi.withAlphaComponent(a).cgColor); c.fill(r); c.restoreGState()
             }
@@ -155,8 +188,6 @@ extension Stage {
             for i in 0..<8 { fade(CGRect(x: CGFloat(i) * 128 + 20, y: 150, width: 46, height: 66), 1) }
             fade(CGRect(x: 0, y: 12, width: s.width, height: 22), 0.6)
         }
-        skies[k] = i; return i
-    }
     private static func grain(seed: UInt64, _ f: (Double, Double) -> (Double, Double, Double)) -> UIImage {
         var s = seed &* 0x9E3779B97F4A7C15
         func next() -> Double { s ^= s << 13; s ^= s >> 7; s ^= s << 17; return Double(s >> 11) / Double(1 << 53) }
@@ -165,7 +196,7 @@ extension Stage {
     /// Two-by-two twill: each tow goes over two and under two, one step over in every row. The two directions shine differently.
     /// Four tows each way, repeated.
     static let weave = twill { warp, across in (warp ? 0.17 : 0.095) * (0.66 + 0.34 * sin(.pi * across)) }
-    static let weaveRough = twill { warp, across in (warp ? 0.36 : 0.62) + 0.10 * (1 - sin(.pi * across)) }
+    static let weaveShine = twill { warp, across in (warp ? 0.50 : 0.16) * (0.4 + 0.6 * sin(.pi * across)) }
     private static func twill(_ f: (Bool, Double) -> Double) -> UIImage {
         let w = 16
         return pixels(4 * w) { x, y in

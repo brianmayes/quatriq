@@ -11,6 +11,11 @@ extension RGB {
         let up = max(0, 0.18 - CGFloat(max(r, g, b)) / 255)
         return UIColor(red: CGFloat(r) / 255 * k + up, green: CGFloat(g) / 255 * k + up, blue: CGFloat(b) / 255 * k + up, alpha: 1)
     }
+    /// For sliced lines, where dark filament needs more light to tell one line from the next.
+    var layered: UIColor {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0; lit.getRed(&r, green: &g, blue: &b, alpha: nil)
+        let up = max(0, 0.27 - max(r, g, b)); return UIColor(red: r + up, green: g + up, blue: b + up, alpha: 1)
+    }
     var ui: UIColor { UIColor(red: CGFloat(r) / 255, green: CGFloat(g) / 255, blue: CGFloat(b) / 255, alpha: 1) }
 }
 

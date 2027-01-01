@@ -302,6 +302,33 @@ private func fixture(_ n: String) throws -> URL { try #require(Bundle.module.url
     }
 }
 
+@Suite struct WallTests {
+    /// A square tower that leans: each layer is `lean` further along. Straight walls hide their tops, leaning ones show a ledge however small.
+    private func tower(lean: Double, reversed: Bool = false) throws -> GCode {
+        var g = "M83\n"
+        for i in 0..<20 {
+            let x = Double(i) * lean, z = Double(i + 1) * 0.2
+            func loop(_ d: Double) -> String { var p = [(x + d, d), (x + 20 - d, d), (x + 20 - d, 20 - d), (x + d, 20 - d)]; if reversed { p.reverse() }
+                return "G1 X\(p[0].0) Y\(p[0].1) F9000\n" + (p[1...] + [p[0]]).map { "G1 X\($0.0) Y\($0.1) E1" }.joined(separator: "\n") + "\n" }
+            g += ";LAYER_CHANGE\n;Z:\(z)\n;HEIGHT:0.2\n;WIDTH:0.42\n;TYPE:Inner wall\n\(loop(0.42));TYPE:Outer wall\n\(loop(0))"
+        }
+        return try GCode.read(Data(g.utf8), name: "t")
+    }
+    @Test func smallLedgesShow() throws {
+        let up = try tower(lean: 0), leaning = try tower(lean: 0.058)
+        func hidden(_ g: GCode) -> Int { g.layers.dropLast().reduce(0) { $0 + $1.lines.filter { g.lines[$0].kind == .outerWall && !g.lines[$0].shows }.count } }
+        #expect(hidden(up) == 19 * 4 && hidden(leaning) == 0)
+    }
+    @Test(arguments: [false, true]) func outsideIsOutWhicheverWayItsDrawn(_ r: Bool) throws {
+        let g = try tower(lean: 0, reversed: r), walls = g.lines[g.layers[3].lines].filter { $0.kind == .outerWall }
+        #expect(walls.count == 4)
+        for l in walls { for (p, o) in [(l.a, l.outA), (l.b, l.outB)] {
+            let q = p + o   // square corners: out by half a line both ways
+            #expect(abs(abs(q.x - 10) - 10.21) < 0.02 && abs(abs(q.y - 10) - 10.21) < 0.02, "\(q)")
+        } }
+    }
+}
+
 @Suite struct AdvancedTests {
     private func setting(_ t: OrcaSetting.Kind, _ value: String, min: Double? = nil, max: Double? = nil) -> OrcaSetting {
         .init(key: "k", type: t, value: value, label: "Line width", tip: "", unit: "mm", lines: false, optional: false, min: min, max: max, choices: nil, names: nil)

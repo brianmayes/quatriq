@@ -48,6 +48,7 @@ struct PlateView: UIViewRepresentable {
         v.antialiasingMode = .multisampling4X
         v.rendersContinuously = false
         v.isAccessibilityElement = true
+        v.delegate = context.coordinator.gloss
         context.coordinator.hands.attach(to: v)
         return v
     }
@@ -73,6 +74,9 @@ struct PlateView: UIViewRepresentable {
     let scene = SCNScene()
     let camera = SCNNode()
     private(set) lazy var hands = Hands(self)
+    let gloss = Gloss(), mirrored = SCNNode()
+    var isGlossy = false
+    var onPlate: [SCNNode] { [modelNode, wallsNode, topNode, paintNode, wetNode] }
     private let paintNode = SCNNode(), wetNode = SCNNode()
     let plate = SCNNode(), lamp = SCNNode(), glow = SCNNode(), side = SCNNode()
     private let modelNode = SCNNode(), wallsNode = SCNNode(), topNode = SCNNode()
@@ -86,7 +90,8 @@ struct PlateView: UIViewRepresentable {
         let cam = SCNCamera(); cam.fieldOfView = 34; cam.zNear = 5; cam.zFar = 4000
         camera.camera = cam
         scene.rootNode.addChildNode(camera)
-        for n in [plate, modelNode, wallsNode, topNode, paintNode, wetNode] { scene.rootNode.addChildNode(n) }
+        for n in [plate, modelNode, wallsNode, topNode, paintNode, wetNode, mirrored] { scene.rootNode.addChildNode(n) }
+        mirrored.scale = SCNVector3(1, -1, 1)
 
         let sun = lamp; sun.light = SCNLight(); sun.light!.type = .directional; sun.light!.intensity = 780
         sun.light!.castsShadow = true; sun.light!.shadowRadius = 6; sun.light!.shadowSampleCount = 16
@@ -97,6 +102,8 @@ struct PlateView: UIViewRepresentable {
         side.light = SCNLight(); side.light!.type = .directional; side.light!.intensity = 220
         side.position = SCNVector3(-300, 120, 200); side.look(at: SCNVector3(135, 40, -135))
         for n in [sun, fill, side] { scene.rootNode.addChildNode(n) }
+        // A soft light that comes along with the camera, so every side has some shape and the shine moves as you turn it.
+        let along = SCNNode(); along.light = SCNLight(); along.light!.type = .directional; along.light!.intensity = 170; along.eulerAngles = SCNVector3(-0.35, 0.3, 0); camera.addChildNode(along)
 
         let slab = SCNBox(width: 278, height: 3, length: 278, chamferRadius: 1.4)
         slab.firstMaterial!.lightingModel = .lambert
@@ -127,7 +134,11 @@ struct PlateView: UIViewRepresentable {
         let across = w > h ? tall : tall * w / h, down = (w > h ? tall * h / w : tall) * open
         let far = max(size * 0.62 / across, size * 0.62 / down) + size * 0.35
         camera.camera!.projectionDirection = w > h ? .horizontal : .vertical
-        let az = Float(-62) * .pi / 180, el = tilt * .pi / 180
+        var az = Float(-62) * .pi / 180, el = tilt * .pi / 180
+        #if DEBUG
+        // -turn 30 -tip 60: another angle, for pictures.
+        let d = UserDefaults.standard; az += d.float(forKey: "turn") * .pi / 180; if d.float(forKey: "tip") > 0 { el = d.float(forKey: "tip") * .pi / 180 }
+        #endif
         let dir = SCNVector3(cos(az) * cos(el), sin(el), -sin(az) * cos(el))
         // Look a little below the model, which lifts it above the panel.
         let drop = far * (w > h ? tall * h / w : tall) * (1 - open)
@@ -147,7 +158,7 @@ struct PlateView: UIViewRepresentable {
         v.defaultCameraController.target = at
     }
 
-    func show(_ none: Never?) { for n in [modelNode, wallsNode, topNode] { n.childNodes.forEach { $0.removeFromParentNode() }; n.geometry = nil }; modelKey = ""; gcodeKey = ""; chunks = [] }
+    func show(_ none: Never?) { for n in [modelNode, wallsNode, topNode] { n.childNodes.forEach { $0.removeFromParentNode() }; n.geometry = nil }; modelKey = ""; gcodeKey = ""; chunks = []; reflect() }
 
     // MARK: Model
 
@@ -190,6 +201,7 @@ struct PlateView: UIViewRepresentable {
             for (n, t) in zip(group.childNodes, p) { n.transform = t }
         }
         SCNTransaction.commit()
+        reflect()
         if let m = moving?.mover {
             // The view steps back when things spread out, and otherwise stays where it was turned to.
             var lo = SIMD3<Float>(repeating: .infinity), hi = -lo
@@ -241,7 +253,7 @@ struct PlateView: UIViewRepresentable {
         }
     }
     private static func plastic() -> SCNMaterial {
-        let m = SCNMaterial(); m.lightingModel = .blinn; m.specular.contents = UIColor(white: 0.22, alpha: 1); m.shininess = 0.25; m.isDoubleSided = true
+        let m = SCNMaterial(); m.lightingModel = .blinn; m.specular.contents = UIColor(white: 0.22, alpha: 1); m.shininess = 0.25; m.isDoubleSided = true; m.shaderModifiers = reflected
         return m
     }
     /// Paint that isn't on the model yet: the finished strokes, or the one under the finger, a hair above them.
@@ -252,6 +264,7 @@ struct PlateView: UIViewRepresentable {
             g.firstMaterial!.diffuse.contents = color(f).lit
             let c = SCNNode(geometry: g); c.castsShadow = false; n.addChildNode(c)
         }
+        reflect()
     }
 
     // MARK: Sliced layers
@@ -263,6 +276,7 @@ struct PlateView: UIViewRepresentable {
             shownLayer = layer
             for c in chunks { c.node.isHidden = c.upTo > layer }
             buildTop(g, colors, layer)
+            reflect()
         }
         var lo = SIMD3<Float>(repeating: .infinity), hi = -lo
         for l in g.lines where l.kind != .other && l.kind != .tower && l.kind != .brim { lo = simd_min(lo, SIMD3(simd_min(l.a, l.b), 0)); hi = simd_max(hi, SIMD3(simd_max(l.a, l.b), 0)) }
@@ -273,7 +287,9 @@ struct PlateView: UIViewRepresentable {
 
     private func add(_ pts: [SCNVector3], _ nor: [SCNVector3], _ idx: [Int32], _ color: RGB, to parent: SCNNode) -> SCNNode {
         let g = SCNGeometry(sources: [SCNGeometrySource(vertices: pts), SCNGeometrySource(normals: nor)], elements: [SCNGeometryElement(indices: idx, primitiveType: .triangles)])
-        let m = SCNMaterial(); m.lightingModel = .lambert; m.isDoubleSided = true; m.diffuse.contents = color.lit
+        let m = SCNMaterial(); m.lightingModel = .blinn; m.isDoubleSided = true; m.diffuse.contents = color.layered
+        m.specular.contents = UIColor(white: 0.20, alpha: 1); m.shininess = 0.18   // the soft sheen of printed lines, which moves as it turns
+        m.shaderModifiers = Self.reflected
         m.multiply.contents = UIColor(white: 0.74, alpha: 1)   // floors face the light square on, and would wash out
         g.firstMaterial = m
         let n = SCNNode(geometry: g); parent.addChildNode(n); return n
@@ -304,6 +320,13 @@ struct PlateView: UIViewRepresentable {
                 guard stands || s.shows else { continue }
                 let d = s.b - s.a, len = simd_length(d)
                 guard len > 0.05 else { continue }
+                if s.outA != .zero {
+                    // The outside of the bead, and its top in from there.
+                    let a = s.a + s.outA, b = s.b + s.outB, o = simd_normalize(s.outA + s.outB)
+                    Self.stand([SCNVector3(a.x, low, -a.y), SCNVector3(b.x, low, -b.y), SCNVector3(b.x, top, -b.y), SCNVector3(a.x, top, -a.y)], SCNVector3(o.x, 0, -o.y), into: &out[Int(s.tool), default: ([], [], [])])
+                    if s.shows { Self.lay([a, b, s.b - s.outB, s.a - s.outA], at: top, into: &out[Int(s.tool), default: ([], [], [])]) }
+                    continue
+                }
                 if s.shows { Self.lay(s, at: top, into: &out[Int(s.tool), default: ([], [], [])]) }
                 guard stands else { continue }
                 let n = SCNVector3(d.y / len, 0, d.x / len)
@@ -320,10 +343,13 @@ struct PlateView: UIViewRepresentable {
     /// One line lying flat, at its real width.
     private static func lay(_ s: GCode.Line, at z: Float, into o: inout Strips) {
         let d = s.b - s.a, w = SIMD2(-d.y, d.x) / simd_length(d) * s.width * 0.5
+        lay([s.a + w, s.b + w, s.b - w, s.a - w], at: z, into: &o)
+    }
+    private static func lay(_ q: [SIMD2<Float>], at z: Float, into o: inout Strips) {
         let b = Int32(o.p.count)
         // Tipped a little away from the light. Straight up, a floor and the wall in front of it would be the same shade.
         let up = SCNVector3(0, 0.96, -0.28)
-        for q in [s.a + w, s.b + w, s.b - w, s.a - w] { o.p.append(SCNVector3(q.x, z, -q.y)) }
+        for q in q { o.p.append(SCNVector3(q.x, z, -q.y)) }
         // Wound to face up. Seen from their back, the lights would treat them as facing down.
         o.n += [up, up, up, up]; o.i += [b, b + 2, b + 1, b, b + 3, b + 2]
     }
